@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Virtual envs
+venv/
+.venv/
+env/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local test artifacts (the test suite re-creates these)
+_test_outputs/
+
+# Docker / runtime state — anything that lands here is created by the stack
+outputs/
+
+# Local secrets
+.env
+.env.local

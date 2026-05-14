@@ -1,0 +1,109 @@
+services:
+  img-to-text-api:
+    build: ./img_to_text_api
+    container_name: img_to_text_api
+    ports:
+      - "8001:8000"
+    volumes:
+      - hf_cache:/root/.cache/huggingface
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+
+  kokoro-tts-api:
+    build: ./kokoro-tts-api
+    container_name: kokoro_tts_api
+    ports:
+      - "8002:8000"
+    volumes:
+      - hf_cache:/root/.cache/huggingface
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+
+  langgraph-ollama-api:
+    build: ./langgraph_ollama_api
+    container_name: langgraph_ollama_api
+    ports:
+      - "8003:8000"
+    environment:
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:3b}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: ohgrt_redis
+    expose:
+      - "6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+
+  unified-api:
+    build: ./unified_api
+    container_name: unified_api
+    ports:
+      - "8100:8000"
+    environment:
+      IMAGE_API_URL: http://img-to-text-api:8000
+      VOICE_API_URL: http://kokoro-tts-api:8000
+      TEXT_API_URL: http://langgraph-ollama-api:8000
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      API_KEY: ${API_KEY}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE}
+      DOMAIN: agenticvexa.in
+      PUBLIC_BASE_URL: https://agenticvexa.in
+    volumes:
+      - outputs:/outputs
+    depends_on:
+      - redis
+      - img-to-text-api
+      - kokoro-tts-api
+      - langgraph-ollama-api
+    restart: unless-stopped
+
+  unified-worker:
+    build: ./unified_api
+    container_name: unified_worker
+    command: ["arq", "app.worker.WorkerSettings"]
+    environment:
+      IMAGE_API_URL: http://img-to-text-api:8000
+      VOICE_API_URL: http://kokoro-tts-api:8000
+      TEXT_API_URL: http://langgraph-ollama-api:8000
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      API_KEY: ${API_KEY}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE}
+    volumes:
+      - outputs:/outputs
+    depends_on:
+      - redis
+      - img-to-text-api
+      - kokoro-tts-api
+      - langgraph-ollama-api
+    restart: unless-stopped
+
+volumes:
+  hf_cache:
+  redis_data:
+  outputs:
